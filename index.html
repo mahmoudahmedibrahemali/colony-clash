@@ -30,30 +30,27 @@
       animation: arrive .65s cubic-bezier(.22,1,.36,1) both; }
     #loading { transition: opacity .22s ease; }
     #loading.is-ready { opacity: 0; pointer-events: none; }
-    .supply-run { overflow: hidden; position: relative; width: min(calc(var(--frame-width) * .62), 420px); height: clamp(30px, calc(var(--frame-width) * .09), 80px); }
-    .supply-run::before { content: ""; position: absolute; inset: auto 3% 9%; height: 15%; border-radius: 50%; background: #d68c3b35; }
-    .supply-house, .supply-food, .supply-worker { position: absolute; bottom: 12%; object-fit: contain; }
-    .supply-house { left: 0; width: 26%; height: 92%; object-position: left bottom; }
-    .supply-food { right: 2%; width: 10%; height: 45%; object-position: right bottom; }
-    .supply-worker { left: 0; width: 100%; height: 100%; animation: supply-route 4s linear infinite; will-change: transform; }
-    .supply-worker-art { position: absolute; left: 0; bottom: 5%; height: 125%; aspect-ratio: 1; background-size: 1000% 600%; background-repeat: no-repeat; }
-    .supply-worker-art[data-colony="beetles"] { height: 202%; bottom: -38%; }
-    .supply-worker-art[data-colony="bees"] { height: 148%; bottom: -6%; }
-    @keyframes supply-route {
-      0%, 100% { transform: translateX(15%); }
-      35%, 65% { transform: translateX(72%); }
-    }
+    .supply-run { position: relative; width: min(calc(var(--frame-width) * .62), 420px); aspect-ratio: 5.25; }
+    .supply-run::before { content: ""; position: absolute; inset: auto 4% 13%; height: 12%; border-radius: 50%; background: #d68c3b35; }
+    .supply-house { position: absolute; bottom: 13%; left: 4%; height: 87%; }
+    .supply-food { position: absolute; left: 86%; bottom: 14%; height: 36%; transform: translateX(-50%); }
+    .supply-worker { position: absolute; inset: 0; transform: translateX(19%); pointer-events: none; }
+    .supply-worker-art { position: absolute; left: 0; bottom: 5%; height: 76%; aspect-ratio: 1; overflow: hidden; transform: translateX(-50%); }
+    .supply-atlas { position: absolute; inset: 0 auto auto 0; width: 1000%; height: 600%; }
+    .supply-cargo { position: absolute; bottom: 58%; left: 0; height: 18%; transform: translateX(28%); opacity: 0; }
     #loading progress { width: min(calc(var(--frame-width) * .54), 280px); height: clamp(4px, 1vw, 10px); accent-color: #f4ab36; }
     @keyframes arrive { from { transform: scale(.94); opacity: .25; } to { transform: scale(1); opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { #loading img, .supply-worker { animation: none; } }
     #status { margin: 0; font-size: clamp(11px, 2.25vw, 16px); }
     #retry { padding: .55rem 1rem; border: 1px solid #f4ab36; border-radius: .4rem; background: #60351d; color: inherit; font: inherit; }
+    #rotate { display: none; }
     @media (orientation: portrait) and (pointer: coarse) {
-      main { --frame-width: var(--safe-width); }
-      #game, #loading { width: var(--safe-width); height: var(--safe-height); aspect-ratio: auto; }
-      #loading .loading-logo { width: min(88vw, 550px); }
-      .supply-run { width: min(83vw, 420px); height: clamp(58px, 11vw, 85px); }
-      #loading progress { width: min(70vw, 330px); }
+      #rotate {
+        display: grid; place-content: center; gap: .8rem; position: fixed; inset: 0;
+        padding: 2rem; background: radial-gradient(ellipse, #563321, #211410 75%);
+        text-align: center; font-size: 1rem;
+      }
+      #rotate span { color: #f4ab36; font-size: 2.5rem; }
     }
     [hidden] { display: none !important; }
   </style>
@@ -64,14 +61,18 @@
     <div id="loading">
       <img class="loading-logo" src="colony-clash.webp" alt="Colony Clash" width="1200" height="675">
       <div class="supply-run" aria-hidden="true">
-        <img class="supply-house" alt="">
-        <img class="supply-food" alt="">
-        <span class="supply-worker"><span class="supply-worker-art"></span></span>
+        <img class="supply-house" src="supply-roaches-house.png" alt="">
+        <img class="supply-food" src="supply-roaches-food.png" alt="">
+        <div class="supply-worker">
+          <div class="supply-worker-art"><img class="supply-atlas" src="supply-roaches-worker.png" alt=""></div>
+          <img class="supply-cargo" src="supply-roaches-food.png" alt="">
+        </div>
       </div>
       <progress id="progress" max="1" value="0" aria-label="Loading progress"></progress>
       <p id="status" role="status">Loading Colony Clash…</p>
       <button id="retry" type="button" hidden>Retry</button>
     </div>
+    <div id="rotate"><span aria-hidden="true">&#8635;</span>Rotate your phone to play Colony Clash.</div>
   </main>
   <script src="portrait-Colony-Clash-Local-Preview.loader.js"></script>
   <script>
@@ -90,29 +91,43 @@
       if (event.button === 1) event.preventDefault();
     });
 
-    const colonies = ["roaches", "bees", "ants", "beetles", "butterflies", "worms"];
-    let previousTheme;
-    try { previousTheme = sessionStorage.getItem("colony-loading-theme"); } catch {}
-    const themes = colonies.filter(colony => colony !== previousTheme);
-    const theme = themes[Math.floor(Math.random() * themes.length)];
-    try { sessionStorage.setItem("colony-loading-theme", theme); } catch {}
-    document.querySelector(".supply-house").src = "supply-" + theme + "-house.png";
-    document.querySelector(".supply-food").src = "supply-" + theme + "-food.png";
-    const worker = document.querySelector(".supply-worker-art");
-    const route = worker.parentElement;
-    worker.dataset.colony = theme;
-    worker.style.backgroundImage = 'url("supply-' + theme + '-worker.png")';
-    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-    let lastFrame = -1;
-    function animateWorker() {
-      if (loading.classList.contains("is-ready") || reducedMotion.matches || !retry.hidden) return;
-      const time = route.getAnimations()[0]?.currentTime ?? 0;
-      const frame = Math.floor(time / 4000 * 60) % 60;
-      if (frame !== lastFrame) {
-        worker.style.backgroundPosition = (frame % 10 / 9 * 100) + "% " + (Math.floor(frame / 10) / 5 * 100) + "%";
-        lastFrame = frame;
-      }
-      requestAnimationFrame(animateWorker);
+    function startSupplyRun() {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return [];
+      const route = document.querySelector(".supply-worker");
+      const atlas = document.querySelector(".supply-atlas");
+      const food = document.querySelector(".supply-food");
+      const cargo = document.querySelector(".supply-cargo");
+      const cycle = { duration: 4200, iterations: Infinity };
+      const frames = Array.from({ length: 61 }, (_, index) => {
+        const frame = index % 60;
+        const x = -(frame % 10) * 10;
+        const y = -Math.floor(frame / 10) * 100 / 6;
+        return { offset: index / 60, transform: "translate(" + x + "%, " + y + "%)", easing: "steps(1, end)" };
+      });
+      const animations = [
+        route.animate([
+          { offset: 0, transform: "translateX(19%)", opacity: 0 },
+          { offset: .06, transform: "translateX(29.5%)", opacity: 1 },
+          { offset: .35, transform: "translateX(80%)", opacity: 1 },
+          { offset: .685, transform: "translateX(80%)", opacity: 1 },
+          { offset: .94, transform: "translateX(29.5%)", opacity: 1 },
+          { offset: 1, transform: "translateX(19%)", opacity: 0 },
+        ], cycle),
+        atlas.animate(frames, cycle),
+        food.animate([
+          { offset: 0, opacity: 1 }, { offset: .62, opacity: 1 },
+          { offset: .65, opacity: 0 }, { offset: .84, opacity: 0 },
+          { offset: .90, opacity: 1 }, { offset: 1, opacity: 1 },
+        ], cycle),
+        cargo.animate([
+          { offset: 0, opacity: 0 }, { offset: .62, opacity: 0 },
+          { offset: .65, opacity: 1 }, { offset: .965, opacity: 1 },
+          { offset: 1, opacity: 0 },
+        ], cycle),
+      ];
+      const startTime = document.timeline.currentTime;
+      for (const animation of animations) animation.startTime = startTime;
+      return animations;
     }
 
     function gamePixelRatio() {
@@ -120,7 +135,7 @@
       const {width, height} = canvas.getBoundingClientRect();
       const landscapeWidth = Math.max(width, height, 1);
       const landscapeHeight = Math.max(1, Math.min(width, height));
-      const targetRatio = Math.max(window.devicePixelRatio || 1, 1200 / landscapeWidth);
+      const targetRatio = Math.max(window.devicePixelRatio || 1, 1280 / landscapeWidth);
       return Math.max(1, Math.min(targetRatio, 2, 1920 / landscapeWidth, 1080 / landscapeHeight));
     }
 
@@ -208,7 +223,12 @@
       }
     }
 
-    requestAnimationFrame(animateWorker);
+    const supplyAnimations = startSupplyRun();
+    new MutationObserver((_, observer) => {
+      if (!loading.hidden && retry.hidden) return;
+      for (const animation of supplyAnimations) animation.cancel();
+      observer.disconnect();
+    }).observe(loading, { attributes: true, attributeFilter: ["hidden"], subtree: true });
     startGame().then(() => {
       meter.value = 1;
       loading.classList.add("is-ready");
