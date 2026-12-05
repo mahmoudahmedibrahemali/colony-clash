@@ -7,19 +7,30 @@
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; background: #2e211d; color: #fff3df; font: 16px system-ui, sans-serif; }
-    main { height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    main { display: grid; place-items: center; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
     canvas { touch-action: none; display: block; width: 100%; height: 100%; }
+    main {
+      --safe-width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+      --safe-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      --frame-width: min(var(--safe-width), calc(var(--safe-height) * 16 / 9));
+    }
+    #game {
+      width: var(--frame-width);
+      height: auto;
+      aspect-ratio: 16 / 9;
+    }
     canvas:focus { outline: none; }
     #loading {
-      position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
-      gap: 1rem; text-align: center;
+      position: absolute; width: var(--frame-width); aspect-ratio: 16 / 9;
+      display: grid; grid-template-columns: 100%; align-content: center; justify-items: center;
+      gap: clamp(3px, 1.1vw, 12px); text-align: center;
       background: radial-gradient(ellipse at center, #563321, #211410 72%);
     }
-    #loading .loading-logo { display: block; width: min(82vw, 80dvh, 680px); height: auto;
+    #loading .loading-logo { display: block; width: min(calc(var(--frame-width) * .52), 680px); height: auto;
       animation: arrive .65s cubic-bezier(.22,1,.36,1) both; }
     #loading { transition: opacity .22s ease; }
     #loading.is-ready { opacity: 0; pointer-events: none; }
-    .supply-run { position: relative; width: min(72vw, 420px); height: clamp(44px, 12dvh, 80px); }
+    .supply-run { position: relative; width: min(calc(var(--frame-width) * .62), 420px); height: clamp(30px, calc(var(--frame-width) * .09), 80px); }
     .supply-run::before { content: ""; position: absolute; inset: auto 3% 9%; height: 15%; border-radius: 50%; background: #d68c3b35; }
     .supply-house, .supply-food, .supply-worker { position: absolute; bottom: 12%; object-fit: contain; }
     .supply-house { left: 0; width: 26%; height: 92%; object-position: left bottom; }
@@ -29,10 +40,10 @@
       background: url("loading-worker-rig.png") no-repeat;
       background-size: 800% 600%;
     }
-    #loading progress { width: min(54vw, 280px); height: .65rem; accent-color: #f4ab36; }
+    #loading progress { width: min(calc(var(--frame-width) * .54), 280px); height: clamp(4px, 1vw, 10px); accent-color: #f4ab36; }
     @keyframes arrive { from { transform: scale(.94); opacity: .25; } to { transform: scale(1); opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { #loading img { animation: none; } }
-    #status { margin: 0; font-size: .95rem; }
+    #status { margin: 0; font-size: clamp(11px, 2.25vw, 16px); }
     #rotate {
       display: none; position: fixed; inset: 0; z-index: 3; place-content: center;
       padding: 1.25rem; text-align: center; background: #2e211d;
@@ -59,7 +70,7 @@
     </div>
     <div id="rotate" role="status">Rotate your device to play in landscape.</div>
   </main>
-  <script src="Colony-Clash-Local-Preview.loader.js"></script>
+  <script src="framed-menu-Colony-Clash-Local-Preview.loader.js"></script>
   <script>
     const canvas = document.getElementById("game");
     const loading = document.getElementById("loading");
@@ -90,10 +101,19 @@
     }
     requestAnimationFrame(animateWorker);
 
+    function gamePixelRatio() {
+      // Render small viewports with extra pixels so Unity text stays legible.
+      const {width, height} = canvas.getBoundingClientRect();
+      const landscapeWidth = Math.max(width, height, 1);
+      const landscapeHeight = Math.max(1, Math.min(width, height));
+      const targetRatio = Math.max(window.devicePixelRatio || 1, 1200 / landscapeWidth);
+      return Math.max(1, Math.min(targetRatio, 2, 1920 / landscapeWidth, 1080 / landscapeHeight));
+    }
+
     async function startGame() {
       let received = 0;
-      const total = 35721992;
-      const chunks = await Promise.all(["single-loading-data-1.bin", "single-loading-data-2.bin"].map(async (file) => {
+      const total = 35721548;
+      const chunks = await Promise.all(["framed-menu-data-1.bin", "framed-menu-data-2.bin"].map(async (file) => {
         const response = await fetch(file);
         if (!response.ok) throw new Error("Game download failed");
         const reader = response.body.getReader();
@@ -113,10 +133,10 @@
       const dataUrl = URL.createObjectURL(new Blob(chunks));
       try {
         await createUnityInstance(canvas, {
-      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+      devicePixelRatio: gamePixelRatio(),
       dataUrl,
       frameworkUrl: "Colony-Clash-Local-Preview.framework.js.unityweb",
-      codeUrl: "Colony-Clash-Local-Preview.wasm.unityweb",
+      codeUrl: "framed-menu-Colony-Clash-Local-Preview.wasm.unityweb",
       companyName: "kaborya game",
       productName: "Colony Clash",
       productVersion: "1.0"
