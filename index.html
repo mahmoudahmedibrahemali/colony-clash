@@ -6,22 +6,21 @@
   <title>Colony Clash</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; background: #2e211d; color: #fff3df; font: 16px system-ui, sans-serif; }
-    main { display: grid; place-items: center; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-    canvas { touch-action: none; display: block; width: 100%; height: 100%; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+    body { background: #2e211d; color: #fff3df; font: 16px system-ui, sans-serif; }
     main {
+      position: fixed; inset: 0; display: grid; overflow: hidden;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
       --safe-width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
       --safe-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
       --frame-width: min(var(--safe-width), calc(var(--safe-height) * 16 / 9));
     }
-    #game {
-      width: var(--frame-width);
-      height: auto;
-      aspect-ratio: 16 / 9;
-    }
+    #game, #loading { grid-area: 1 / 1; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+    canvas { touch-action: none; display: block; }
     canvas:focus { outline: none; }
     #loading {
-      position: absolute; width: var(--frame-width); aspect-ratio: 16 / 9;
+      position: relative; overflow: hidden; touch-action: none;
       display: grid; grid-template-columns: 100%; align-content: center; justify-items: center;
       gap: clamp(3px, 1.1vw, 12px); text-align: center;
       background: radial-gradient(ellipse at center, #563321, #211410 72%);
@@ -30,7 +29,7 @@
       animation: arrive .65s cubic-bezier(.22,1,.36,1) both; }
     #loading { transition: opacity .22s ease; }
     #loading.is-ready { opacity: 0; pointer-events: none; }
-    .supply-run { position: relative; width: min(calc(var(--frame-width) * .62), 420px); aspect-ratio: 5.25; }
+    .supply-run { position: relative; overflow: hidden; width: min(calc(var(--frame-width) * .62), 420px); aspect-ratio: 5.25; }
     .supply-run::before { content: ""; position: absolute; inset: auto 4% 13%; height: 12%; border-radius: 50%; background: #d68c3b35; }
     .supply-house { position: absolute; bottom: 13%; left: 4%; height: 87%; }
     .supply-food { position: absolute; left: 86%; bottom: 14%; height: 36%; transform: translateX(-50%); }
@@ -153,7 +152,7 @@
         let timeout;
         function resetTimeout() {
           clearTimeout(timeout);
-          timeout = setTimeout(() => controller.abort(), 12000);
+          timeout = setTimeout(() => controller.abort(), attempt ? 50000 : 30000);
         }
         try {
           resetTimeout();
