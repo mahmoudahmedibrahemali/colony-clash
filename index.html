@@ -30,6 +30,7 @@
     #loading { transition: opacity .22s ease; }
     #loading.is-ready { opacity: 0; pointer-events: none; }
     .supply-run { position: relative; overflow: hidden; width: min(calc(var(--frame-width) * .62), 420px); aspect-ratio: 5.25; }
+    .supply-run:not(.is-illustrated) > * { visibility: hidden; }
     .supply-run::before { content: ""; position: absolute; inset: auto 4% 13%; height: 12%; border-radius: 50%; background: #d68c3b35; }
     .supply-house { position: absolute; bottom: 13%; left: 4%; height: 87%; }
     .supply-food { position: absolute; left: 86%; bottom: 14%; height: 36%; transform: translateX(-50%); }
@@ -73,7 +74,6 @@
     </div>
     <div id="rotate"><span aria-hidden="true">&#8635;</span>Rotate your phone to play Colony Clash.</div>
   </main>
-  <script src="colony-landscape.loader.js"></script>
   <script>
     const canvas = document.getElementById("game");
     const loading = document.getElementById("loading");
@@ -139,9 +139,9 @@
     }
 
     const files = {
-      data: ["colony-data-f3bca639e4-1.bin","colony-data-f3bca639e4-2.bin","colony-data-f3bca639e4-3.bin","colony-data-f3bca639e4-4.bin","colony-data-f3bca639e4-5.bin","colony-data-f3bca639e4-6.bin","colony-data-f3bca639e4-7.bin","colony-data-f3bca639e4-8.bin"],
-      code: "colony-landscape.wasm.unityweb",
-      framework: "Colony-Clash-Local-Preview.framework.js.unityweb",
+      data: ["colony-data-0a18fd4f5a-1.bin","colony-data-0a18fd4f5a-2.bin","colony-data-0a18fd4f5a-3.bin","colony-data-0a18fd4f5a-4.bin","colony-data-0a18fd4f5a-5.bin","colony-data-0a18fd4f5a-6.bin","colony-data-0a18fd4f5a-7.bin"],
+      code: "colony-6c8c001b21.wasm.unityweb",
+      framework: "colony-b2ac58c378.framework.js.unityweb",
     };
     const retry = document.getElementById("retry");
     retry.addEventListener("click", () => location.reload());
@@ -181,24 +181,55 @@
       }
     }
 
+    // Published builds use Unity's Brotli fallback format on static hosts.
+    const useNativeBrotli = true;
+    async function decodeUnityFile(blob, type) {
+      if (useNativeBrotli) {
+        try {
+          const decoded = blob.stream().pipeThrough(new DecompressionStream("brotli"));
+          return await new Response(decoded, {headers: {"Content-Type": type}}).blob();
+        } catch {
+          // Unity's bundled decompressor handles browsers without native Brotli.
+        }
+      }
+      return type === "application/javascript" ? new Blob([blob], {type}) : blob;
+    }
+
+    function loadUnityScript() {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "colony-731319a4f3.loader.js";
+        script.onload = resolve;
+        script.onerror = () => reject(new Error("Could not load the Unity loader"));
+        document.head.append(script);
+      });
+    }
+
     async function startGame() {
       const paths = [...files.data, files.code, files.framework];
       const progress = paths.map(() => ({received: 0, total: 0}));
-      const downloads = await Promise.all(paths.map((file, index) => download(file, (received, total) => {
-        progress[index] = {received, total};
-        if (!progress.every(part => part.total > 0)) return;
-        const loaded = progress.reduce((sum, part) => sum + part.received, 0);
-        const expected = progress.reduce((sum, part) => sum + part.total, 0);
-        meter.value = Math.max(meter.value, Math.min(.95, loaded / expected * .95));
-        status.textContent = "Downloading game… " + Math.floor(meter.value * 100) + "%";
-      })));
-      const framework = downloads.pop();
-      const code = downloads.pop();
-      const dataUrl = URL.createObjectURL(new Blob(downloads));
-      const codeUrl = URL.createObjectURL(code);
-      const frameworkUrl = URL.createObjectURL(new Blob([framework], {type: "application/javascript"}));
+      const pendingDownloads = paths.map(async (file, index) => {
+        const blob = await download(file, (received, total) => {
+          progress[index] = {received, total};
+          if (!progress.every(part => part.total > 0)) return;
+          const loaded = progress.reduce((sum, part) => sum + part.received, 0);
+          const expected = progress.reduce((sum, part) => sum + part.total, 0);
+          meter.value = Math.max(meter.value, Math.min(.95, loaded / expected * .95));
+          status.textContent = "Downloading game… " + Math.floor(meter.value * 100) + "%";
+        });
+        if (file === files.code) return decodeUnityFile(blob, "application/wasm");
+        if (file === files.framework) return decodeUnityFile(blob, "application/javascript");
+        return blob;
+      });
+      const [downloads] = await Promise.all([Promise.all(pendingDownloads), loadUnityScript()]);
       meter.value = .95;
       status.textContent = "Starting Colony Clash…";
+      const framework = downloads.pop();
+      const code = downloads.pop();
+      const data = await decodeUnityFile(new Blob(downloads), "application/octet-stream");
+      const dataUrl = URL.createObjectURL(data);
+      const codeUrl = URL.createObjectURL(code);
+      const frameworkUrl = URL.createObjectURL(framework);
       let startupTimer;
       try {
         const startupDeadline = new Promise((_, reject) => {
@@ -222,12 +253,20 @@
       }
     }
 
-    const supplyAnimations = startSupplyRun();
-    new MutationObserver((_, observer) => {
-      if (!loading.hidden && retry.hidden) return;
-      for (const animation of supplyAnimations) animation.cancel();
-      observer.disconnect();
-    }).observe(loading, { attributes: true, attributeFilter: ["hidden"], subtree: true });
+    const supplyRun = document.querySelector(".supply-run");
+    Promise.all(Array.from(supplyRun.querySelectorAll("img"), image => image.decode())).then(() => {
+      if (loading.classList.contains("is-ready") || !retry.hidden) return;
+      supplyRun.classList.add("is-illustrated");
+      const animations = startSupplyRun();
+      const observer = new MutationObserver(() => {
+        if (!loading.hidden && retry.hidden) return;
+        for (const animation of animations) animation.cancel();
+        observer.disconnect();
+      });
+      observer.observe(loading, { attributes: true, attributeFilter: ["hidden"], subtree: true });
+    }).catch(() => {
+      supplyRun.hidden = true;
+    });
     startGame().then(() => {
       meter.value = 1;
       loading.classList.add("is-ready");
