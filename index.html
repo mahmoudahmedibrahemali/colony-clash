@@ -30,27 +30,30 @@
       animation: arrive .65s cubic-bezier(.22,1,.36,1) both; }
     #loading { transition: opacity .22s ease; }
     #loading.is-ready { opacity: 0; pointer-events: none; }
-    .supply-run { position: relative; width: min(calc(var(--frame-width) * .62), 420px); height: clamp(30px, calc(var(--frame-width) * .09), 80px); }
+    .supply-run { overflow: hidden; position: relative; width: min(calc(var(--frame-width) * .62), 420px); height: clamp(30px, calc(var(--frame-width) * .09), 80px); }
     .supply-run::before { content: ""; position: absolute; inset: auto 3% 9%; height: 15%; border-radius: 50%; background: #d68c3b35; }
     .supply-house, .supply-food, .supply-worker { position: absolute; bottom: 12%; object-fit: contain; }
     .supply-house { left: 0; width: 26%; height: 92%; object-position: left bottom; }
     .supply-food { right: 2%; width: 10%; height: 45%; object-position: right bottom; }
-    .supply-worker { left: 17%; height: 105%; width: auto; aspect-ratio: 1; }
-    .supply-worker {
-      background: url("loading-worker-rig.png") no-repeat;
-      background-size: 800% 600%;
+    .supply-worker { left: 0; width: 100%; height: 100%; animation: supply-route 4s linear infinite; will-change: transform; }
+    .supply-worker-art { position: absolute; left: 0; bottom: 5%; height: 125%; aspect-ratio: 1; background-size: 1000% 600%; background-repeat: no-repeat; }
+    .supply-worker-art[data-colony="beetles"] { height: 202%; bottom: -38%; }
+    .supply-worker-art[data-colony="bees"] { height: 148%; bottom: -6%; }
+    @keyframes supply-route {
+      0%, 100% { transform: translateX(15%); }
+      35%, 65% { transform: translateX(72%); }
     }
     #loading progress { width: min(calc(var(--frame-width) * .54), 280px); height: clamp(4px, 1vw, 10px); accent-color: #f4ab36; }
     @keyframes arrive { from { transform: scale(.94); opacity: .25; } to { transform: scale(1); opacity: 1; } }
-    @media (prefers-reduced-motion: reduce) { #loading img { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { #loading img, .supply-worker { animation: none; } }
     #status { margin: 0; font-size: clamp(11px, 2.25vw, 16px); }
-    #rotate {
-      display: none; position: fixed; inset: 0; z-index: 3; place-content: center;
-      padding: 1.25rem; text-align: center; background: #2e211d;
-    }
+    #retry { padding: .55rem 1rem; border: 1px solid #f4ab36; border-radius: .4rem; background: #60351d; color: inherit; font: inherit; }
     @media (orientation: portrait) and (pointer: coarse) {
-      #rotate { display: grid; }
-      canvas { visibility: hidden; }
+      main { --frame-width: var(--safe-width); }
+      #game, #loading { width: var(--safe-width); height: var(--safe-height); aspect-ratio: auto; }
+      #loading .loading-logo { width: min(88vw, 550px); }
+      .supply-run { width: min(83vw, 420px); height: clamp(58px, 11vw, 85px); }
+      #loading progress { width: min(70vw, 330px); }
     }
     [hidden] { display: none !important; }
   </style>
@@ -61,16 +64,16 @@
     <div id="loading">
       <img class="loading-logo" src="colony-clash.webp" alt="Colony Clash" width="1200" height="675">
       <div class="supply-run" aria-hidden="true">
-        <img class="supply-house" src="loading-house.png" alt="">
-        <img class="supply-food" src="loading-food.png" alt="">
-        <span class="supply-worker"></span>
+        <img class="supply-house" alt="">
+        <img class="supply-food" alt="">
+        <span class="supply-worker"><span class="supply-worker-art"></span></span>
       </div>
       <progress id="progress" max="1" value="0" aria-label="Loading progress"></progress>
       <p id="status" role="status">Loading Colony Clash…</p>
+      <button id="retry" type="button" hidden>Retry</button>
     </div>
-    <div id="rotate" role="status">Rotate your device to play in landscape.</div>
   </main>
-  <script src="framed-menu-Colony-Clash-Local-Preview.loader.js"></script>
+  <script src="portrait-Colony-Clash-Local-Preview.loader.js"></script>
   <script>
     const canvas = document.getElementById("game");
     const loading = document.getElementById("loading");
@@ -87,19 +90,30 @@
       if (event.button === 1) event.preventDefault();
     });
 
-    const worker = document.querySelector(".supply-worker");
+    const colonies = ["roaches", "bees", "ants", "beetles", "butterflies", "worms"];
+    let previousTheme;
+    try { previousTheme = sessionStorage.getItem("colony-loading-theme"); } catch {}
+    const themes = colonies.filter(colony => colony !== previousTheme);
+    const theme = themes[Math.floor(Math.random() * themes.length)];
+    try { sessionStorage.setItem("colony-loading-theme", theme); } catch {}
+    document.querySelector(".supply-house").src = "supply-" + theme + "-house.png";
+    document.querySelector(".supply-food").src = "supply-" + theme + "-food.png";
+    const worker = document.querySelector(".supply-worker-art");
+    const route = worker.parentElement;
+    worker.dataset.colony = theme;
+    worker.style.backgroundImage = 'url("supply-' + theme + '-worker.png")';
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-    let runStarted;
-    function animateWorker(now) {
-      if (loading.classList.contains("is-ready") || reducedMotion.matches) return;
-      runStarted ??= now;
-      const frame = Math.floor((now - runStarted) / (1000 / 12)) % 48;
-      const distance = frame < 16 ? frame / 15 : frame < 32 ? 1 : (47 - frame) / 15;
-      worker.style.left = (17 + 57 * distance) + "%";
-      worker.style.backgroundPosition = (frame % 8 / 7 * 100) + "% " + (Math.floor(frame / 8) / 5 * 100) + "%";
+    let lastFrame = -1;
+    function animateWorker() {
+      if (loading.classList.contains("is-ready") || reducedMotion.matches || !retry.hidden) return;
+      const time = route.getAnimations()[0]?.currentTime ?? 0;
+      const frame = Math.floor(time / 4000 * 60) % 60;
+      if (frame !== lastFrame) {
+        worker.style.backgroundPosition = (frame % 10 / 9 * 100) + "% " + (Math.floor(frame / 10) / 5 * 100) + "%";
+        lastFrame = frame;
+      }
       requestAnimationFrame(animateWorker);
     }
-    requestAnimationFrame(animateWorker);
 
     function gamePixelRatio() {
       // Render small viewports with extra pixels so Unity text stays legible.
@@ -110,48 +124,99 @@
       return Math.max(1, Math.min(targetRatio, 2, 1920 / landscapeWidth, 1080 / landscapeHeight));
     }
 
-    async function startGame() {
-      let received = 0;
-      const total = 35721548;
-      const chunks = await Promise.all(["framed-menu-data-1.bin", "framed-menu-data-2.bin"].map(async (file) => {
-        const response = await fetch(file);
-        if (!response.ok) throw new Error("Game download failed");
-        const reader = response.body.getReader();
-        const part = [];
-        while (true) {
-          const {done, value} = await reader.read();
-          if (done) break;
-          part.push(value);
-          received += value.byteLength;
-          meter.value = Math.min(.8, received / total * .8);
-          status.textContent = "Downloading game… " + Math.floor(meter.value * 100) + "%";
+    const files = {
+      data: ["portrait-data-1.bin","portrait-data-2.bin"],
+      code: "portrait-Colony-Clash-Local-Preview.wasm.unityweb",
+      framework: "Colony-Clash-Local-Preview.framework.js.unityweb",
+    };
+    const retry = document.getElementById("retry");
+    retry.addEventListener("click", () => location.reload());
+
+    async function download(file, onProgress) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        let timeout;
+        function resetTimeout() {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => controller.abort(), 25000);
         }
-        return new Blob(part);
-      }));
-      meter.removeAttribute("value");
-      status.textContent = "Starting Colony Clash…";
-      const dataUrl = URL.createObjectURL(new Blob(chunks));
-      try {
-        await createUnityInstance(canvas, {
-      devicePixelRatio: gamePixelRatio(),
-      dataUrl,
-      frameworkUrl: "Colony-Clash-Local-Preview.framework.js.unityweb",
-      codeUrl: "framed-menu-Colony-Clash-Local-Preview.wasm.unityweb",
-      companyName: "kaborya game",
-      productName: "Colony Clash",
-      productVersion: "1.0"
-        });
-      } finally {
-        URL.revokeObjectURL(dataUrl);
+        try {
+          resetTimeout();
+          const response = await fetch(file, {signal: controller.signal});
+          if (!response.ok) throw new Error("Could not download " + file);
+          const expected = Number(response.headers.get("Content-Length"));
+          const reader = response.body.getReader();
+          const chunks = [];
+          let received = 0;
+          while (true) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            resetTimeout();
+            chunks.push(value);
+            received += value.byteLength;
+            onProgress(received, expected);
+          }
+          onProgress(received, received);
+          return new Blob(chunks);
+        } catch (error) {
+          if (attempt === 1) throw error;
+          onProgress(0, 0);
+        } finally {
+          clearTimeout(timeout);
+        }
       }
     }
+
+    async function startGame() {
+      const paths = [...files.data, files.code, files.framework];
+      const progress = paths.map(() => ({received: 0, total: 0}));
+      const downloads = await Promise.all(paths.map((file, index) => download(file, (received, total) => {
+        progress[index] = {received, total};
+        if (!progress.every(part => part.total > 0)) return;
+        const loaded = progress.reduce((sum, part) => sum + part.received, 0);
+        const expected = progress.reduce((sum, part) => sum + part.total, 0);
+        meter.value = Math.max(meter.value, Math.min(.95, loaded / expected * .95));
+        status.textContent = "Downloading game… " + Math.floor(meter.value * 100) + "%";
+      })));
+      const framework = downloads.pop();
+      const code = downloads.pop();
+      const dataUrl = URL.createObjectURL(new Blob(downloads));
+      const codeUrl = URL.createObjectURL(code);
+      const frameworkUrl = URL.createObjectURL(new Blob([framework], {type: "application/javascript"}));
+      meter.value = .95;
+      status.textContent = "Starting Colony Clash…";
+      let startupTimer;
+      try {
+        const startupDeadline = new Promise((_, reject) => {
+          startupTimer = setTimeout(() => reject(new Error("Unity startup timed out")), 45000);
+        });
+        await Promise.race([
+          createUnityInstance(canvas, {
+            devicePixelRatio: gamePixelRatio(),
+            dataUrl,
+            frameworkUrl,
+            codeUrl,
+            companyName: "kaborya game",
+            productName: "Colony Clash",
+            productVersion: "1.0"
+          }),
+          startupDeadline
+        ]);
+      } finally {
+        clearTimeout(startupTimer);
+        for (const url of [dataUrl, codeUrl, frameworkUrl]) URL.revokeObjectURL(url);
+      }
+    }
+
+    requestAnimationFrame(animateWorker);
     startGame().then(() => {
       meter.value = 1;
       loading.classList.add("is-ready");
       setTimeout(() => { loading.hidden = true; }, 250);
     }).catch((error) => {
       meter.hidden = true;
-      status.textContent = "Could not load the game. Refresh to retry.";
+      status.textContent = "Could not start Colony Clash.";
+      retry.hidden = false;
       console.error(error);
     });
   </script>
