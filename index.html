@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Colony Clash</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #2e211d; color: #fff3df; font: 16px system-ui, sans-serif; }
+    main { display: grid; place-items: center; min-height: 100dvh; }
+    canvas { touch-action: none; display: block; width: 100%; height: 100dvh; }
+    canvas:focus { outline: none; }
+    #loading {
+      position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+      gap: 1rem; text-align: center;
+      background: radial-gradient(ellipse at center, #563321, #211410 72%);
+    }
+    #loading img { display: block; width: min(82vw, 96vh, 740px); height: auto;
+      animation: arrive .65s cubic-bezier(.22,1,.36,1) both; }
+    #loading progress { width: min(54vw, 280px); height: .65rem; accent-color: #f4ab36; }
+    @keyframes arrive { from { transform: scale(.94); opacity: .25; } to { transform: scale(1); opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { #loading img { animation: none; } }
+    #status { margin: 0; font-size: .95rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="game" tabindex="0" aria-label="Colony Clash battlefield"></canvas>
+    <div id="loading">
+      <img src="colony-clash.webp" alt="Colony Clash" width="1200" height="675">
+      <progress id="progress" max="1" value="0" aria-label="Loading progress"></progress>
+      <p id="status" role="status">Loading Colony Clash…</p>
+    </div>
+  </main>
+  <script src="Poki-GitHub-Pages.loader.js"></script>
+  <script>
+    const canvas = document.getElementById("game");
+    const loading = document.getElementById("loading");
+    const meter = document.getElementById("progress");
+    const status = document.getElementById("status");
+
+    canvas.addEventListener("mousedown", (event) => {
+      if (event.button === 0 || event.button === 1) {
+        event.preventDefault();
+        canvas.focus({ preventScroll: true });
+      }
+    });
+    canvas.addEventListener("auxclick", (event) => {
+      if (event.button === 1) event.preventDefault();
+    });
+
+    async function startGame() {
+      const parts = await Promise.all(["colony-data-1.bin","colony-data-2.bin"].map(async (file) => {
+        const response = await fetch(file);
+        if (!response.ok) throw new Error("Could not load " + file);
+        return response.blob();
+      }));
+      const dataUrl = URL.createObjectURL(new Blob(parts));
+      try {
+        await createUnityInstance(canvas, {
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+      dataUrl,
+      frameworkUrl: "Poki-GitHub-Pages.framework.js.unityweb",
+      codeUrl: "Poki-GitHub-Pages.wasm.unityweb",
+      companyName: "kaborya game",
+      productName: "Colony Clash",
+      productVersion: "1.0"
+    }, (progress) => {
+      meter.value = progress;
+      status.textContent = "Loading Colony Clash… " + Math.round(progress * 100) + "%";
+    });
+      } finally { URL.revokeObjectURL(dataUrl); }
+    }
+    startGame().then(() => {
+      loading.hidden = true;
+    }).catch((error) => {
+      meter.hidden = true;
+      status.textContent = "Could not load the game. Refresh to retry.";
+      console.error(error);
+    });
+  </script>
+</body>
+</html>
