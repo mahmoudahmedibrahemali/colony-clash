@@ -92,8 +92,8 @@
 
     async function startGame() {
       let received = 0;
-      const total = 35723724;
-      const chunks = await Promise.all(["mobile-data-1.bin", "mobile-data-2.bin"].map(async (file) => {
+      const total = 35721992;
+      const chunks = await Promise.all(["single-loading-data-1.bin", "single-loading-data-2.bin"].map(async (file) => {
         const response = await fetch(file);
         if (!response.ok) throw new Error("Game download failed");
         const reader = response.body.getReader();
