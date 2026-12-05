@@ -59,12 +59,12 @@
   <main>
     <canvas id="game" tabindex="0" aria-label="Colony Clash battlefield"></canvas>
     <div id="loading">
-      <img class="loading-logo" src="colony-clash.webp" alt="Colony Clash" width="1200" height="675">
+      <img class="loading-logo" fetchpriority="high" src="colony-clash.webp" alt="Colony Clash" width="1200" height="675">
       <div class="supply-run" aria-hidden="true">
         <img class="supply-house" src="supply-roaches-house.png" alt="">
         <img class="supply-food" src="supply-roaches-food.png" alt="">
         <div class="supply-worker">
-          <div class="supply-worker-art"><img class="supply-atlas" src="supply-roaches-worker.png" alt=""></div>
+          <div class="supply-worker-art"><img class="supply-atlas" fetchpriority="high" src="supply-roaches-worker.png" alt=""></div>
           <img class="supply-cargo" src="supply-roaches-food.png" alt="">
         </div>
       </div>
@@ -74,7 +74,7 @@
     </div>
     <div id="rotate"><span aria-hidden="true">&#8635;</span>Rotate your phone to play Colony Clash.</div>
   </main>
-  <script src="portrait-Colony-Clash-Local-Preview.loader.js"></script>
+  <script src="colony-landscape.loader.js"></script>
   <script>
     const canvas = document.getElementById("game");
     const loading = document.getElementById("loading");
@@ -140,8 +140,8 @@
     }
 
     const files = {
-      data: ["portrait-data-1.bin","portrait-data-2.bin"],
-      code: "portrait-Colony-Clash-Local-Preview.wasm.unityweb",
+      data: ["colony-data-f3bca639e4-1.bin","colony-data-f3bca639e4-2.bin","colony-data-f3bca639e4-3.bin","colony-data-f3bca639e4-4.bin","colony-data-f3bca639e4-5.bin","colony-data-f3bca639e4-6.bin","colony-data-f3bca639e4-7.bin","colony-data-f3bca639e4-8.bin"],
+      code: "colony-landscape.wasm.unityweb",
       framework: "Colony-Clash-Local-Preview.framework.js.unityweb",
     };
     const retry = document.getElementById("retry");
@@ -153,11 +153,11 @@
         let timeout;
         function resetTimeout() {
           clearTimeout(timeout);
-          timeout = setTimeout(() => controller.abort(), 25000);
+          timeout = setTimeout(() => controller.abort(), 12000);
         }
         try {
           resetTimeout();
-          const response = await fetch(file, {signal: controller.signal});
+          const response = await fetch(file, {signal: controller.signal, cache: attempt ? "reload" : "default"});
           if (!response.ok) throw new Error("Could not download " + file);
           const expected = Number(response.headers.get("Content-Length"));
           const reader = response.body.getReader();
